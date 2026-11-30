@@ -990,7 +990,7 @@ Paths are inside `server/src/`. "Called by" means which files use it; "calls" me
 
 | File | What it does | Input | Output |
 |---|---|---|---|
-| `middleware/auth.ts` | `signToken`, `verifyToken`, `requireAuth` (reads the `Bearer` token and sets `req.user`), `requireRole(...roles)` | token, user | `req.user` or a 401/403 error |
+| `middleware/auth.ts` | `signToken`, `verifyToken`, `requireAuth` (reads the `Bearer` token, then reads the account fresh from `users` so a switched-off account or a changed role applies at once, and sets `req.user`), `requireRole(...roles)` | token, user | `req.user` or a 401/403 error |
 | `middleware/validate.ts` | `validate(schema, data)`: returns clean typed data, or throws a 400 naming the wrong field | zod schema, raw data | typed data |
 | `middleware/errorHandler.ts` | `notFoundHandler` (404), `errorHandler` (HttpError → its status; bad JSON → 400; photo too large → 400; anything else → logged, safe 500) | thrown errors | JSON error response |
 | `utils/httpError.ts` | `HttpError` class and shortcuts `badRequest`, `unauthorized`, `forbidden`, `notFound`, `conflict` | message | error object |
@@ -1299,11 +1299,11 @@ because that is the only way those public APIs can be read without a public web 
 |---|---|---|
 | Stolen password database | Only bcrypt hashes stored | `seed.ts`, `auth.routes.ts`, `users.routes.ts` |
 | Guessing which emails exist | Same message for wrong email and wrong password | `auth.routes.ts` |
-| Faked login | Signed JWT, verified on every request and socket connection; expires in 12 h | `middleware/auth.ts`, `socket.ts` |
+| Faked login | Signed JWT, verified on every request and socket connection; expires in 12 h. The account is also re-read from the database each time, so switching it off or changing its role works immediately (open live connections are closed) | `middleware/auth.ts`, `socket.ts`, `users.routes.ts` |
 | A person who should no longer have access | An admin switches the account off: no new login, and the session ends at the next page load | `users.routes.ts`, `auth.routes.ts` |
 | Doing things your role should not | Server-side `requireRole` (an admin calling dispatch gets 403); responders only see and update their own unit's task | routes |
 | Invalid or malicious input | zod validation on every endpoint; database CHECK constraints | routes, migrations |
-| Bad uploads | Only JPG/PNG/WebP, at most `UPLOAD_MAX_MB`, random file names; a report only accepts our own `/uploads/...` addresses | `uploads.routes.ts`, `reports.routes.ts` |
+| Bad uploads | Only JPG/PNG/WebP (checked by the file's first bytes, not just its claimed type), at most `UPLOAD_MAX_MB`, random file names; a report only accepts our own `/uploads/...` addresses | `uploads.routes.ts`, `reports.routes.ts` |
 | SQL injection | Parameterised queries (`$1, $2`): user text is never pasted into SQL | all services |
 | Other websites calling our API | CORS allows only `CLIENT_ORIGIN` | `app.ts` |
 | Common web attacks | helmet security headers and a content security policy (only our own files plus OpenStreetMap tiles) | `app.ts` |

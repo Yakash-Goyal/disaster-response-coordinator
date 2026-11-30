@@ -1,3 +1,4 @@
+import type pg from 'pg';
 import { locateReport } from '../../agents/triage/locator';
 import { runBatchTriage } from '../../agents/triage/triageGraph';
 import type { ReportOrigin, TriageResult } from '../../agents/triage/types';
@@ -89,14 +90,16 @@ export async function processBatch(): Promise<BatchSummary | null> {
   } catch (error) {
     // Something unexpected (e.g. the database went away): put the reports
     // back in the queue so the next batch tries again. Nothing is lost.
+    // Reports already added to an incident before the failure stay processed.
     const message = (error as Error).message ?? String(error);
-    await query(
-      `UPDATE reports SET processing_status = 'queued' WHERE batch_id = $1 AND processing_status = 'processing'`,
+    const requeued = await query(
+      `UPDATE reports SET processing_status = 'queued' WHERE batch_id = $1 AND processing_status = 'processing'
+       RETURNING id`,
       [batchId],
     );
     await query(
       `UPDATE report_batches SET status = 'failed', error = $2, report_count = $3, finished_at = now(),
-              summary = 'The batch failed and its reports went back into the queue.'
+              summary = 'The batch failed and its unfinished reports went back into the queue.'
         WHERE id = $1`,
       [batchId, message, claimed.length],
     );
@@ -106,7 +109,7 @@ export async function processBatch(): Promise<BatchSummary | null> {
       action: 'batch.failed',
       entityType: 'batch',
       entityId: batchId,
-      summary: `Batch #${batchId} failed (${message}). Its ${claimed.length} report(s) went back into the queue.`,
+      summary: `Batch #${batchId} failed (${message}). ${requeued.length} of its ${claimed.length} report(s) went back into the queue.`,
     });
     return getBatch(batchId);
   }
@@ -358,11 +361,21 @@ async function createIncident(group: Group): Promise<number> {
       [lead.triage.title, group.type, severity, urgency.score, urgency.reason, first.lng, first.lat,
        first.address, group.members.length, confidence, needsReview, lead.triage.method, lead.triage.reason],
     );
-    await client.query('UPDATE reports SET incident_id = $1 WHERE id = ANY($2)', [
-      rows[0].id, group.members.map((m) => m.report.id),
-    ]);
+    await linkReports(client, rows[0].id, group);
     return rows[0].id;
   });
+}
+
+/**
+ * Links a group's reports to their incident AND marks them processed, inside
+ * the same transaction as the incident change. If the batch fails later on,
+ * only reports still marked 'processing' go back into the queue, so a report
+ * that was already counted in an incident is never merged (counted) twice.
+ */
+async function linkReports(client: pg.PoolClient, incidentId: number, group: Group) {
+  await client.query(`UPDATE reports SET incident_id = $1, processing_status = 'processed' WHERE id = ANY($2)`, [
+    incidentId, group.members.map((m) => m.report.id),
+  ]);
 }
 
 /**
@@ -399,9 +412,7 @@ async function mergeIntoIncident(incidentId: number, group: Group) {
     );
     // Score from all parts: severity, type, reports, waiting time, commander change.
     await recomputeUrgency(client, incidentId);
-    await client.query('UPDATE reports SET incident_id = $1 WHERE id = ANY($2)', [
-      incidentId, group.members.map((m) => m.report.id),
-    ]);
+    await linkReports(client, incidentId, group);
   });
 }
 

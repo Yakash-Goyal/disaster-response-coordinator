@@ -289,8 +289,40 @@ describe('commander tools, accounts, log and analytics', () => {
     });
     assert.equal(created.status, 201);
     assert.equal((await call('POST', '/api/users', admin, { name: 'Again', email: 'test.person@drrc.local', role: 'commander', password: 'Testing@123' })).status, 409);
+    // A token issued before the account is switched off must stop working at once.
+    const earlierToken = await login('test.person@drrc.local', 'Testing@123');
+    assert.equal((await call('GET', '/api/incidents', earlierToken)).status, 200);
     await call('POST', `/api/users/${created.data.user.id}/deactivate`, admin);
     assert.equal((await call('POST', '/api/auth/login', undefined, { email: 'test.person@drrc.local', password: 'Testing@123' })).status, 403);
+    assert.equal((await call('GET', '/api/incidents', earlierToken)).status, 401);
+  });
+
+  test('a role change applies to an existing token', async () => {
+    const created = await call('POST', '/api/users', admin, {
+      name: 'Role Change', email: 'role.change@drrc.local', role: 'commander', password: 'Testing@123',
+    });
+    const token = await login('role.change@drrc.local', 'Testing@123');
+    assert.equal((await call('GET', '/api/incidents', token)).status, 200);
+    await call('PUT', `/api/users/${created.data.user.id}`, admin, { name: 'Role Change', role: 'responder' });
+    assert.equal((await call('GET', '/api/incidents', token)).status, 403);
+  });
+
+  test('photo upload accepts real images only', async () => {
+    const send = async (bytes: Buffer, type: string) => {
+      const form = new FormData();
+      form.append('image', new Blob([new Uint8Array(bytes)], { type }), 'photo');
+      const response = await fetch(`${baseUrl}/api/uploads`, { method: 'POST', headers: { Authorization: `Bearer ${commander}` }, body: form });
+      return { status: response.status, data: (await response.json()) as any };
+    };
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+    const ok = await send(png, 'image/png');
+    assert.equal(ok.status, 201);
+    assert.match(ok.data.url, /^\/uploads\/[a-f0-9]{32}\.png$/);
+    assert.equal((await fetch(baseUrl + ok.data.url)).status, 200);
+    // A text file that claims to be a JPG is refused.
+    const fake = await send(Buffer.from('not really a photo'), 'image/jpeg');
+    assert.equal(fake.status, 400);
+    assert.equal(fake.data.error, 'Please choose a photo (JPG, PNG or WebP).');
   });
 
   test('decision log and analytics answer', async () => {

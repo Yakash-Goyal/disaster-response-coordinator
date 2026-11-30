@@ -6,6 +6,7 @@ import { USER_ROLES } from '../../domain';
 import { requireRole } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import { badRequest, conflict, notFound } from '../../utils/httpError';
+import { disconnectUser } from '../../realtime/socket';
 import { logAudit } from '../audit/audit.service';
 
 /**
@@ -91,6 +92,8 @@ usersRouter.put('/:id', async (req, res) => {
   }
   const resourceId = await checkUnit(input.role, input.resourceId);
   await query('UPDATE users SET name = $2, role = $3, resource_id = $4 WHERE id = $1', [id, input.name, input.role, resourceId]);
+  // Open screens reconnect and join the rooms of the new role.
+  if (input.role !== before.role) disconnectUser(id);
   await logAudit({
     actorType: 'human', actorName: req.user!.name, action: 'user.updated', entityType: 'user', entityId: id,
     summary: `Updated the account ${before.email}.`,
@@ -119,6 +122,7 @@ for (const action of ['deactivate', 'activate'] as const) {
     if (action === 'deactivate' && id === req.user!.id) throw badRequest('You cannot switch off your own account.');
     const user = await getUser(id);
     await query('UPDATE users SET active = $2 WHERE id = $1', [id, action === 'activate']);
+    if (action === 'deactivate') disconnectUser(id); // stop live updates at once
     await logAudit({
       actorType: 'human', actorName: req.user!.name, action: `user.${action}d`, entityType: 'user', entityId: id,
       summary: `${action === 'activate' ? 'Switched on' : 'Switched off'} the account ${user.email}.`,

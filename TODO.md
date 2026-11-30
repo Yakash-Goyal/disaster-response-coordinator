@@ -18,7 +18,7 @@ Each task lists the SRS section it covers.
 | Demo city | Chennai |
 
 Legend: **[MID]** = built for mid-term evaluation, **[END]** = planned for end-term.
-Status: `[x]` done, `[ ]` pending. Last updated: 4 Oct 2026 (mid-term build complete).
+Status: `[x]` done, `[ ]` pending. Last updated: 30 Nov 2026 (end-term code complete; API tests still to be run against the database).
 
 ---
 
@@ -44,9 +44,9 @@ Status: `[x]` done, `[ ]` pending. Last updated: 4 Oct 2026 (mid-term build comp
 | # | Task | SRS | Term | Status |
 |---|---|---|---|---|
 | 8 | Report API + manual report form (citizen simulation): pick a location on the map or type an address (geocoded with OSM Nominatim) | §4.1 | MID | [x] |
-| 9 | Optional image attachment on reports (upload, store, show) | §4.1, §7 | END | [ ] |
+| 9 | Optional image attachment on reports (upload, store, show) | §4.1, §7 | END | [x] |
 | 10 | Mock social-media feed: synthetic Chennai posts replayed on a timer, started/stopped from the dashboard | §4.1 | MID | [x] |
-| 11 | Weather/hazard feed: poll Open-Meteo, turn heavy rain / high wind into hazard reports | §4.1 | END | [ ] |
+| 11 | Weather/hazard feed: poll Open-Meteo, turn heavy rain / high wind into hazard reports | §4.1 | END | [x] |
 | 12 | Deduplication: reports within a distance/time radius merge into one incident (PostGIS `ST_DWithin`); report count shown as a severity signal | §4.1 | MID | [x] |
 | 51 | Social media crawler: Mastodon hashtags, Bluesky search, Telegram bot; saved cursors, age filter, no duplicates, backoff; on/off switch on the dashboard (demo feed kept as a source) | §4.1 | END | [x] |
 | 52 | Batch processing: every source only queues reports; every 60 s the whole queue is processed together (one AI call per batch, reposts removed, location found from text, grouped, merged/created); "Needs a location" list for the commander | §4.1, §4.2 | END | [x] |
@@ -65,9 +65,9 @@ Status: `[x]` done, `[ ]` pending. Last updated: 4 Oct 2026 (mid-term build comp
 | # | Task | SRS | Term | Status |
 |---|---|---|---|---|
 | 17 | Live incident queue ranked by urgency (API + real-time updates) | §4.3 | MID | [x] |
-| 18 | Urgency aging: background job raises the priority of unaddressed incidents over time | §4.3 | END | [ ] |
-| 19 | Commander manual re-prioritization | §4.3 | END | [ ] |
-| 20 | Commander merge / split incidents | §4.3 | END | [ ] |
+| 18 | Urgency aging: background job raises the priority of unaddressed incidents over time | §4.3 | END | [x] |
+| 19 | Commander manual re-prioritization | §4.3 | END | [x] |
+| 20 | Commander merge / split incidents | §4.3 | END | [x] |
 
 ## Phase 5: Resource Inventory & Admin (§4.4, §2)
 
@@ -75,15 +75,15 @@ Status: `[x]` done, `[ ]` pending. Last updated: 4 Oct 2026 (mid-term build comp
 |---|---|---|---|---|
 | 21 | Resource API: add / edit / retire; type, location (PostGIS point), status, capacity, capabilities | §4.4 | MID | [x] |
 | 22 | Admin panel: resource management screen | §4.4, §2 | MID | [x] |
-| 23 | Admin panel: user account management | §2 | END | [ ] |
+| 23 | Admin panel: user account management | §2 | END | [x] |
 
 ## Phase 6: Routing Agent (§4.6)
 
 | # | Task | SRS | Term | Status |
 |---|---|---|---|---|
 | 24 | OSRM client: road route + ETA for a resource→incident pair (straight-line estimate fallback if OSRM is unreachable, clearly labelled) | §4.6 | MID | [x] |
-| 25 | Multi-stop routing for supply trucks serving several incidents/shelters in one trip | §4.6 | END | [ ] |
-| 26 | Live re-routing when a road is reported blocked or a higher-priority incident interrupts | §4.6 | END | [ ] |
+| 25 | Multi-stop routing for supply trucks serving several incidents/shelters in one trip | §4.6 | END | [x] |
+| 26 | Live re-routing when a road is reported blocked or a higher-priority incident interrupts | §4.6 | END | [x] |
 
 ## Phase 7: Dispatch Agent (§4.5)
 
@@ -97,9 +97,9 @@ Status: `[x]` done, `[ ]` pending. Last updated: 4 Oct 2026 (mid-term build comp
 
 | # | Task | SRS | Term | Status |
 |---|---|---|---|---|
-| 30 | Supervisor (LangGraph) orchestrating Triage → Dispatch → Routing as one graph | §4.7 | END | [ ] |
-| 31 | Conflict detection & resolution (two incidents wanting the same nearest unit) | §4.7 | END | [ ] |
-| 32 | Escalation policy: low confidence, high stakes, or conflicting recommendations always go to the commander | §4.7, §5 | END | [ ] |
+| 30 | Supervisor (LangGraph) orchestrating Triage → Dispatch → Routing as one graph | §4.7 | END | [x] |
+| 31 | Conflict detection & resolution (two incidents wanting the same nearest unit) | §4.7 | END | [x] |
+| 32 | Escalation policy: low confidence, high stakes, or conflicting recommendations always go to the commander | §4.7, §5 | END | [x] |
 | 33 | Audit log: every agent decision and every human response stored with timestamps | §4.7, §5 | MID | [x] |
 
 ## Phase 9: Command Dashboard (§4.8)
@@ -109,34 +109,34 @@ Status: `[x]` done, `[ ]` pending. Last updated: 4 Oct 2026 (mid-term build comp
 | 34 | Live map of active incidents and resource positions | §4.8 | MID | [x] |
 | 35 | Incident queue panel with the agent's recommendation and one-click accept / override | §4.8 | MID | [x] |
 | 36 | Resource status panel (available / en route / on scene / out of service) | §4.8 | MID | [x] |
-| 37 | Decision log / audit trail page | §4.8 | END | [ ] |
+| 37 | Decision log / audit trail page | §4.8 | END | [x] |
 
 ## Phase 10: Responder View (§4.9)
 
 | # | Task | SRS | Term | Status |
 |---|---|---|---|---|
-| 38 | Mobile-first responder page showing the currently assigned incident and its details | §4.9 | END | [ ] |
-| 39 | Route / navigation on the responder's map | §4.9 | END | [ ] |
-| 40 | Status controls: en route → on scene → resolved, pushed live to the dashboard and Supervisor | §4.9 | END | [ ] |
+| 38 | Mobile-first responder page showing the currently assigned incident and its details | §4.9 | END | [x] |
+| 39 | Route / navigation on the responder's map | §4.9 | END | [x] |
+| 40 | Status controls: en route → on scene → resolved, pushed live to the dashboard and Supervisor | §4.9 | END | [x] |
 
 ## Phase 11: Vehicle Simulation (§4.10)
 
 | # | Task | SRS | Term | Status |
 |---|---|---|---|---|
-| 41 | Simulate GPS movement of resources along their OSRM route over WebSockets at a configurable speed | §4.10 | END | [ ] |
+| 41 | Simulate GPS movement of resources along their OSRM route over WebSockets at a configurable speed | §4.10 | END | [x] |
 
 ## Phase 12: Notifications (§4.11)
 
 | # | Task | SRS | Term | Status |
 |---|---|---|---|---|
-| 42 | Real-time in-app alerts to the commander for new high-severity incidents | §4.11 | END | [ ] |
-| 43 | Real-time in-app alert to a responder when an incident is assigned to them | §4.11 | END | [ ] |
+| 42 | Real-time in-app alerts to the commander for new high-severity incidents | §4.11 | END | [x] |
+| 43 | Real-time in-app alert to a responder when an incident is assigned to them | §4.11 | END | [x] |
 
 ## Phase 13: Analytics / After-Action View (§4.12)
 
 | # | Task | SRS | Term | Status |
 |---|---|---|---|---|
-| 44 | After-action page: response time per incident, resource utilization, AI recommendation acceptance rate | §4.12 | END | [ ] |
+| 44 | After-action page: response time per incident, resource utilization, AI recommendation acceptance rate | §4.12 | END | [x] |
 
 ## Phase 14: Real-time Infrastructure (§3, §5)
 
@@ -149,10 +149,10 @@ Status: `[x]` done, `[ ]` pending. Last updated: 4 Oct 2026 (mid-term build comp
 | # | Task | SRS | Term | Status |
 |---|---|---|---|---|
 | 46 | Input validation (zod), central error handling, request logging | — | MID | [x] |
-| 47 | Automated tests: urgency score, dedup, fallback classifier, dispatch ranking, API endpoints | — | END | [ ] |
-| 48 | Full flood demo scenario: one click seeds a burst of reports across Chennai | §9 | END | [ ] |
+| 47 | Automated tests: urgency score, dedup, fallback classifier, dispatch ranking, API endpoints | — | END | [x] |
+| 48 | Full flood demo scenario: one click seeds a burst of reports across Chennai | §9 | END | [x] |
 | 49 | Documentation: README, setup guide, architecture, API reference, team learning guide | — | MID (core) / END (complete) | [x] core / [ ] complete |
-| 50 | Production build + deployment (serve the built client from Express, process manager / Docker) | — | END | [ ] |
+| 50 | Production build + deployment (serve the built client from Express, process manager / Docker) | — | END | [x] |
 
 ---
 

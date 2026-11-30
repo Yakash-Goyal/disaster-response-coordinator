@@ -355,7 +355,8 @@ so the browser only talks to one address (`client/vite.config.ts`). In productio
 ## 9. Security measures
 
 - Passwords stored as **bcrypt** hashes, never in plain text.
-- **JWT** on every API request and on the WebSocket connection; tokens expire (`JWT_EXPIRES_IN`, 12 h).
+- **JWT** on every API request and on the WebSocket connection; tokens expire (`JWT_EXPIRES_IN`, 12 h). The account
+  is re-read from the database on each request, so an admin switching it off or changing its role applies at once.
   Switched-off accounts cannot log in and lose their session on the next page load.
 - **Role checks on the server** (`requireRole`), not just hidden buttons. For example, an admin calling the
   dispatch API gets `403`; a responder can only change their own unit's task.

@@ -775,7 +775,7 @@ field responders) and **Status** (**Active** or **Switched off**).
   their password in person, not by message.
 - **Edit**: change the name, role or unit. To set a new password, type it in **New password**; leave it empty
   to keep the current one. Click **Save changes**.
-- **Switch off**: the person can no longer log in (confirm first). Use this when someone leaves; their name
+- **Switch off**: the person can no longer log in, and if they are logged in right now they are logged out at once (confirm first). Use this when someone leaves; their name
   stays in the history. **Switch on** gives access back.
 
 You cannot switch off your own account or remove your own admin role.

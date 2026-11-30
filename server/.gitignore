@@ -1,4 +1,6 @@
 node_modules
 .env
-uploads
+# Uploaded report photos (server/uploads). The leading slash matters: without
+# it Git would also ignore the source folder src/modules/uploads.
+/uploads
 *.log
