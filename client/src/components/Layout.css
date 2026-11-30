@@ -83,3 +83,9 @@
   .topbar { gap: 12px; padding: 0 10px; overflow-x: auto; }
   .topbar-brand span, .topbar-name { display: none; }
 }
+
+/* Many links on admin screens: drop the long name before the bar gets crowded */
+@media (max-width: 1280px) {
+  .topbar-brand span { display: none; }
+  .topbar { gap: 16px; }
+}

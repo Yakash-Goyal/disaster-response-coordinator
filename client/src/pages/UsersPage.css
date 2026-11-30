@@ -1,0 +1,28 @@
+.users-page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 16px 40px;
+}
+
+.users-page > .alert { margin-bottom: 12px; }
+
+.users-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.users-table-wrap { overflow-x: auto; }
+
+.users-page .table-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.users-page .table-actions .btn + .btn { margin-left: 6px; }
+
+@media (max-width: 600px) {
+  .users-header { flex-direction: column; }
+}

@@ -71,6 +71,55 @@ export async function getEtasTo(origins: LatLng[], destination: LatLng): Promise
   }
 }
 
+/**
+ * The fastest road route plus up to `alternatives` other routes (OSRM's
+ * `alternatives=n`; OSRM does not guarantee it finds any). Used for
+ * re-routing around a reported road blockage. Returns [] if OSRM fails.
+ */
+export async function getRouteOptions(from: LatLng, to: LatLng, alternatives: number): Promise<Route[]> {
+  try {
+    const body = await callOsrm(
+      `/route/v1/driving/${toOsrm([from, to])}?overview=full&geometries=geojson&alternatives=${alternatives}`,
+    );
+    return body.routes.map((route: any) => ({
+      durationSeconds: route.duration,
+      distanceMeters: route.distance,
+      source: 'osrm' as const,
+      path: route.geometry.coordinates.map(([lng, lat]: [number, number]) => [lat, lng]),
+    }));
+  } catch (error) {
+    logger.warn(`OSRM alternative routes request failed: ${(error as Error).message}`);
+    return [];
+  }
+}
+
+/**
+ * Best visiting order for several stops, starting from `start` (OSRM "trip"
+ * service, a travelling-salesman approximation). OSRM only supports an
+ * open-ended trip when it may end at the last point, so we ask for a round
+ * trip that starts at the truck (roundtrip=true, source=first) and simply
+ * ignore the way back. Returns the stop indexes in visiting order, or the
+ * original order if OSRM cannot be reached.
+ */
+export async function getTripOrder(start: LatLng, stops: LatLng[]): Promise<number[]> {
+  const original = stops.map((_, i) => i);
+  if (stops.length < 2) return original;
+  try {
+    const body = await callOsrm(
+      `/trip/v1/driving/${toOsrm([start, ...stops])}?roundtrip=true&source=first&overview=false`,
+    );
+    // waypoints are in input order; waypoint_index is each point's position in the trip.
+    return body.waypoints
+      .slice(1)
+      .map((waypoint: any, i: number) => ({ stop: i, position: waypoint.waypoint_index as number }))
+      .sort((a: { position: number }, b: { position: number }) => a.position - b.position)
+      .map((entry: { stop: number }) => entry.stop);
+  } catch (error) {
+    logger.warn(`OSRM trip request failed, keeping the order the stops were added: ${(error as Error).message}`);
+    return original;
+  }
+}
+
 /** Full road route between two points, including the path to draw on the map. */
 export async function getRoute(from: LatLng, to: LatLng): Promise<Route> {
   try {

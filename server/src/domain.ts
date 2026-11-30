@@ -30,6 +30,21 @@ export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];
 export const REPORT_SOURCES = ['manual', 'social_media', 'weather_api'] as const;
 export type ReportSource = (typeof REPORT_SOURCES)[number];
 
+/** Social media platforms a report can come from ('mock' = the demo replay). */
+export const REPORT_PLATFORMS = ['mock', 'mastodon', 'bluesky', 'telegram', 'open_meteo'] as const;
+export type ReportPlatform = (typeof REPORT_PLATFORMS)[number];
+
+/**
+ * Where a report is in the batch pipeline:
+ *   queued         waiting for the next batch
+ *   processing     inside the batch that is running right now
+ *   processed      turned into (or merged into) an incident
+ *   needs_location relevant, but nobody knows where it happened yet
+ *   skipped        not used (not an emergency, a repost, dismissed...)
+ */
+export const REPORT_STATUSES = ['queued', 'processing', 'processed', 'needs_location', 'skipped'] as const;
+export type ReportStatus = (typeof REPORT_STATUSES)[number];
+
 /** Capabilities a resource can carry. Used by the Dispatch Agent for matching. */
 export const CAPABILITIES = [
   'advanced_life_support',

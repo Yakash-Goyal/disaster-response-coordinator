@@ -19,7 +19,13 @@ export type ServerEvent =
   | 'resource:updated'
   | 'decision:updated'
   | 'feed:status'
-  | 'task:assigned';
+  | 'crawler:status'
+  | 'batch:status'
+  | 'report:updated'
+  | 'unit:moved'
+  | 'notification'
+  | 'task:assigned'
+  | 'task:updated';
 
 let io: Server | null = null;
 

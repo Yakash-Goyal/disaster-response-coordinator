@@ -1,8 +1,10 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
-import type { Incident } from '../api/types';
+import type { Incident, Report, ReportUpdate } from '../api/types';
 import { LocationPicker, type Point } from '../components/LocationPicker';
+import { useSocket } from '../hooks/SocketContext';
+import { useNow } from '../hooks/useNow';
 import { INCIDENT_TYPE_LABELS, SEVERITY_LABELS } from '../lib/labels';
 import './NewReportPage.css';
 
@@ -12,18 +14,29 @@ interface SearchResult {
   lng: number;
 }
 
-interface IngestResult {
+/** What the server answers when a report is saved: it waits for the next batch. */
+interface Queued {
   reportId: number;
-  merged: boolean;
-  incident: Incident;
-  triage: { method: 'ai' | 'rules'; confidence: number; needsReview: boolean };
+  nextBatchAt: string | null;
 }
+
+/** The outcome once the report's batch has run. */
+interface Outcome {
+  report: Report;
+  incident: Incident | null;
+  merged: boolean | null;
+}
+
+const isFinished = (report: Report) => report.status !== 'queued' && report.status !== 'processing';
 
 /**
  * LOG A REPORT (SRS 4.1 - manual form entry)
  * For control-room staff writing down a phone call or walk-in report.
+ * Like every other report it waits for the next batch, so after saving the
+ * page shows a short countdown and then the result.
  */
 export function NewReportPage() {
+  const { socket, connected } = useSocket();
   const [text, setText] = useState('');
   const [reporter, setReporter] = useState('');
   const [point, setPoint] = useState<Point | null>(null);
@@ -34,9 +47,46 @@ export function NewReportPage() {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
 
+  const [photo, setPhoto] = useState<File | null>(null);
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<IngestResult | null>(null);
+  const [queued, setQueued] = useState<Queued | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+
+  // The batch result arrives live over the socket...
+  useEffect(() => {
+    if (!socket || !queued) return;
+    const onReport = (update: ReportUpdate) => {
+      if (update.report.id === queued.reportId && isFinished(update.report)) {
+        setOutcome({ report: update.report, incident: update.incident ?? null, merged: update.merged ?? null });
+      }
+    };
+    socket.on('report:updated', onReport);
+    return () => {
+      socket.off('report:updated', onReport);
+    };
+  }, [socket, queued]);
+
+  // ...and in case that message was missed (it came before we listened, or the
+  // connection dropped), ask once when waiting starts and after a reconnect.
+  useEffect(() => {
+    if (!queued || !connected) return;
+    let cancelled = false;
+    api
+      .get<{ report: Report }>(`/reports/${queued.reportId}`)
+      .then(async ({ report }) => {
+        if (!isFinished(report)) return;
+        const incident = report.incidentId
+          ? (await api.get<{ incident: Incident }>(`/incidents/${report.incidentId}`)).incident
+          : null;
+        if (!cancelled) setOutcome((current) => current ?? { report, incident, merged: null });
+      })
+      .catch(() => undefined); // the live message will still arrive
+    return () => {
+      cancelled = true;
+    };
+  }, [queued, connected]);
 
   const search = async () => {
     if (searchText.trim().length < 3) return;
@@ -83,14 +133,17 @@ export function NewReportPage() {
     setSubmitting(true);
     setError(null);
     try {
-      const data = await api.post<IngestResult>('/reports', {
+      // The photo goes first; the report then carries its address.
+      const imageUrl = photo ? (await api.upload<{ url: string }>('/uploads', 'image', photo)).url : undefined;
+      const data = await api.post<Queued>('/reports', {
         text: text.trim(),
         lat: point.lat,
         lng: point.lng,
         address: address && address !== 'Looking up address...' ? address : undefined,
         reporter: reporter.trim() || undefined,
+        imageUrl,
       });
-      setResult(data);
+      setQueued(data);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -104,43 +157,17 @@ export function NewReportPage() {
     setPoint(null);
     setAddress('');
     setSearchText('');
-    setResult(null);
+    setPhoto(null);
+    setQueued(null);
+    setOutcome(null);
   };
 
-  if (result) {
-    const { incident, merged, triage } = result;
+  if (queued) {
     return (
       <div className="report-page">
         <div className="card card-body report-result">
           <h1>Report saved</h1>
-          <div className={`alert ${triage.needsReview ? 'alert-warning' : 'alert-success'}`}>
-            {merged ? (
-              <>
-                This looks like the same event as incident <strong>#{incident.id}</strong>, so it was added to it. That
-                incident now has <strong>{incident.reportCount} reports</strong>.
-              </>
-            ) : (
-              <>
-                A new incident <strong>#{incident.id}</strong> was created.
-              </>
-            )}
-          </div>
-          <dl className="result-list">
-            <dt>Type</dt>
-            <dd>{INCIDENT_TYPE_LABELS[incident.type]}</dd>
-            <dt>Severity</dt>
-            <dd>
-              {incident.severity} - {SEVERITY_LABELS[incident.severity]}
-            </dd>
-            <dt>Priority score</dt>
-            <dd>{Math.round(incident.urgencyScore)} out of 100</dd>
-            <dt>Classified by</dt>
-            <dd>
-              {triage.method === 'ai' ? 'AI triage agent' : 'Keyword rules'} ({Math.round(triage.confidence * 100)}%
-              sure)
-              {triage.needsReview && ' - marked for checking on the dashboard'}
-            </dd>
-          </dl>
+          {outcome ? <ResultDetails outcome={outcome} /> : <Waiting queued={queued} />}
           <div className="action-row">
             <Link className="btn btn-primary" to="/">
               Go to dashboard
@@ -158,8 +185,9 @@ export function NewReportPage() {
     <div className="report-page">
       <h1>Log a report</h1>
       <p className="muted report-intro">
-        Write down what the caller tells you. The system will classify it, check whether it is already known, and
-        add it to the incident queue.
+        Write down what the caller tells you. The system collects reports for a short time and then processes them
+        together: it classifies them, checks whether the event is already known, and adds them to the incident
+        queue.
       </p>
 
       <form className="report-grid" onSubmit={handleSubmit} noValidate>
@@ -193,6 +221,19 @@ export function NewReportPage() {
           </div>
 
           <div className="field">
+            <label htmlFor="photo">Photo (optional)</label>
+            <input
+              id="photo"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
+            />
+            <span className="hint">
+              {photo ? `${photo.name} (${(photo.size / 1024 / 1024).toFixed(1)} MB)` : 'JPG, PNG or WebP, up to 5 MB.'}
+            </span>
+          </div>
+
+          <div className="field">
             <label>Location</label>
             {point ? (
               <p className="chosen-location">{address || `${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`}</p>
@@ -202,7 +243,7 @@ export function NewReportPage() {
           </div>
 
           <button className="btn btn-primary" type="submit" disabled={submitting || text.trim().length < 10}>
-            {submitting ? 'Saving and classifying...' : 'Save report'}
+            {submitting ? 'Saving...' : 'Save report'}
           </button>
         </div>
 
@@ -245,5 +286,82 @@ export function NewReportPage() {
         </div>
       </form>
     </div>
+  );
+}
+
+function Waiting({ queued }: { queued: Queued }) {
+  const now = useNow(1000);
+  const secondsLeft = queued.nextBatchAt
+    ? Math.max(0, Math.ceil((new Date(queued.nextBatchAt).getTime() - now) / 1000))
+    : null;
+  return (
+    <div className="alert alert-info">
+      {secondsLeft !== null && secondsLeft > 0 ? (
+        <>
+          It will be classified with the next batch, in about <strong>{secondsLeft} seconds</strong>. You can wait
+          here for the result, or carry on: it will appear on the dashboard by itself.
+        </>
+      ) : (
+        <>The batch is being processed. The result will appear here in a moment.</>
+      )}
+    </div>
+  );
+}
+
+function ResultDetails({ outcome }: { outcome: Outcome }) {
+  const { report, incident, merged } = outcome;
+  const triage = report.triage;
+
+  if (report.status !== 'processed' || !incident) {
+    return (
+      <div className="alert alert-warning">
+        This report was not added to an incident{report.skipReason ? `: ${report.skipReason}` : '.'}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className={`alert ${triage?.needsReview ? 'alert-warning' : 'alert-success'}`}>
+        {merged === true && (
+          <>
+            This looks like the same event as incident <strong>#{incident.id}</strong>, so it was added to it. That
+            incident now has <strong>{incident.reportCount} reports</strong>.
+          </>
+        )}
+        {merged === false && (
+          <>
+            A new incident <strong>#{incident.id}</strong> was created
+            {incident.reportCount > 1 && <> from this and {incident.reportCount - 1} other report(s) in the same batch</>}.
+          </>
+        )}
+        {merged === null && (
+          <>
+            It was added to incident <strong>#{incident.id}</strong>, which has{' '}
+            <strong>{incident.reportCount} report{incident.reportCount === 1 ? '' : 's'}</strong>.
+          </>
+        )}
+      </div>
+      <dl className="result-list">
+        <dt>Type</dt>
+        <dd>{INCIDENT_TYPE_LABELS[incident.type]}</dd>
+        <dt>Severity</dt>
+        <dd>
+          {incident.severity} - {SEVERITY_LABELS[incident.severity]}
+        </dd>
+        <dt>Priority score</dt>
+        <dd>{Math.round(incident.urgencyScore)} out of 100</dd>
+        {triage && (
+          <>
+            <dt>Classified by</dt>
+            <dd>
+              {triage.method === 'ai' ? 'AI triage agent' : 'Keyword rules'} ({Math.round(triage.confidence * 100)}%
+              sure)
+              {triage.needsReview && ' - marked for checking on the dashboard'}
+            </dd>
+          </>
+        )}
+      </dl>
+    </>
   );
 }

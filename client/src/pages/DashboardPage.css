@@ -19,6 +19,10 @@
   padding: 12px 14px;
   border-bottom: 1px solid var(--border);
   background: var(--surface-muted);
+  /* Keep most of the column for the incident queue */
+  max-height: 42vh;
+  overflow-y: auto;
+  flex-shrink: 0;
 }
 
 .feed-control {
@@ -79,7 +83,10 @@
     flex-direction: column;
     height: auto;
   }
-  .dashboard-queue { max-height: 60vh; border-right: 0; }
+  .dashboard-queue { border-right: 0; }
+  .dashboard-tools { max-height: none; }
+  /* The intake box is tall, so only the incident list scrolls on phones */
+  .dashboard-queue .incident-items { max-height: 60vh; }
   .dashboard-map { height: 55vh; }
   .dashboard-side { max-height: none; }
 }

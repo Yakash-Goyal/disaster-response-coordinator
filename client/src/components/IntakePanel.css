@@ -1,0 +1,85 @@
+.intake-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.intake-block + .intake-block,
+.intake-panel > .feed-control {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.intake-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* Social media sources */
+.source-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.source-list li {
+  padding: 3px 0 3px 12px;
+  border-left: 3px solid var(--border-strong);
+  margin-bottom: 4px;
+}
+
+.source-list li.source-running { border-left-color: var(--success); }
+.source-list li.source-error { border-left-color: var(--warning); }
+.source-list li.source-not_configured { border-left-color: var(--border); }
+
+.source-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.source-name { font-weight: 600; }
+.source-state { color: var(--text-muted); }
+.source-error .source-state { color: var(--warning); }
+.source-running .source-state { color: var(--success); }
+
+.source-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.source-error .source-detail { white-space: normal; }
+
+/* Batches */
+
+.batch-last { margin-top: 4px; }
+
+.batch-summary { margin: 10px 0; }
+
+.batch-reports {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+}
+
+.batch-reports li {
+  padding: 8px 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+.batch-outcome { margin-top: 2px; font-weight: 500; }
+.outcome-processed { color: var(--success); }
+.outcome-needs_location { color: var(--warning); }
+.outcome-skipped { color: var(--text-muted); }
+
+.scenario-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: -4px;
+}

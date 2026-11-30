@@ -104,6 +104,17 @@ export function classifyWithRules(text: string): Classification {
   };
 }
 
+/**
+ * Keyword version of "is this an emergency report at all?", used for social
+ * media posts when the AI is not available. A post counts as relevant when it
+ * matches an incident type, or uses words like "trapped", "help" or "SOS".
+ * General chatter ("Chennai rains are something else today!") matches neither.
+ */
+export function looksLikeEmergency(text: string): boolean {
+  if (classifyWithRules(text).type !== 'other') return true;
+  return matches(text, ESCALATION_WORDS).length > 0;
+}
+
 /** Short headline: the first sentence of the message, cut to a readable length. */
 function makeTitle(text: string): string {
   const clean = text.replace(/\s+/g, ' ').trim();

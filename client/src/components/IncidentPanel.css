@@ -170,3 +170,25 @@
 .history-list li.history-agent::before { background: var(--primary); }
 .history-list li.history-human::before { background: var(--success); }
 .history-list li:last-child { padding-bottom: 0; }
+
+/* Commander tools (priority, merge, split, truck trips, redirect) */
+.tool-link { display: inline-block; margin-top: 8px; }
+.tool-block { margin-top: 6px; }
+.escalation { margin-bottom: 10px; }
+
+.report-list li.is-choosing {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.report-list li.is-choosing input { margin-top: 4px; }
+
+.report-photo {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  margin: 6px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}

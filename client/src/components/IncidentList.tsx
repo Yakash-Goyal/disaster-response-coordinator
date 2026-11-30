@@ -91,6 +91,11 @@ export function IncidentList({ incidents, selectedId, onSelect }: Props) {
                 {incident.status === 'open' && incident.pendingDecisionId && (
                   <span className="badge badge-neutral">Unit suggested</span>
                 )}
+                {incident.status === 'open' && (incident.pendingEscalation?.length ?? 0) > 0 && (
+                  <span className="badge badge-review" title="The supervisor agent flagged this for the commander">
+                    Needs your decision
+                  </span>
+                )}
               </div>
             </button>
           </li>

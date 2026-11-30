@@ -1,0 +1,87 @@
+.alerts {
+  position: relative;
+}
+
+.alerts .has-unread {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.alerts-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 1100;
+  width: 340px;
+  max-width: calc(100vw - 20px);
+  max-height: 70vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 12px rgba(16, 24, 40, 0.12);
+}
+
+.alerts-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.alerts-empty { padding: 12px; }
+
+.alerts-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.alert-item button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.alert-item button:disabled { cursor: default; }
+.alert-item button:hover:not(:disabled) { background: var(--surface-muted); }
+.alert-item.level-urgent button { border-left-color: var(--danger); }
+.alert-item.level-warning button { border-left-color: var(--warning); }
+.alert-item.level-info button { border-left-color: var(--primary); }
+
+.alert-item-title { font-weight: 600; }
+
+/* Newest urgent alert, under the top bar */
+.alert-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 18px;
+  background: var(--danger-soft);
+  border-bottom: 1px solid #f1c2bd;
+  color: #7a1a12;
+  font-size: 13.5px;
+  flex-shrink: 0;
+}
+
+.alert-banner-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 760px) {
+  .alert-banner { flex-direction: column; align-items: flex-start; padding: 8px 10px; }
+}

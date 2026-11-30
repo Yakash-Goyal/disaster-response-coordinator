@@ -1,11 +1,13 @@
 import { useCallback, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { Route } from '../api/types';
 import { useAuth } from '../auth/AuthContext';
-import { FeedControl } from '../components/FeedControl';
 import { IncidentList } from '../components/IncidentList';
 import { IncidentPanel } from '../components/IncidentPanel';
+import { IntakePanel } from '../components/IntakePanel';
 import { MapView } from '../components/MapView';
+import { NeedsLocationList } from '../components/NeedsLocationList';
 import { ResourcePanel } from '../components/ResourcePanel';
 import { useLiveData } from '../hooks/useLiveData';
 import './DashboardPage.css';
@@ -19,9 +21,16 @@ import './DashboardPage.css';
 export function DashboardPage() {
   const { user } = useAuth();
   const canDispatch = user?.role === 'commander';
-  const { incidents, resources, feed, triageMode, loading, error } = useLiveData();
+  const { incidents, resources, feed, crawler, batch, needsLocation, movement, triageMode, loading, error } = useLiveData();
 
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  // The selected incident lives in the address (/?incident=12), so an alert can open it
+  // and a page reload keeps it open.
+  const [params, setParams] = useSearchParams();
+  const selectedId = Number(params.get('incident')) || null;
+  const setSelectedId = useCallback(
+    (id: number | null) => setParams(id ? { incident: String(id) } : {}),
+    [setParams],
+  );
   const [routePath, setRoutePath] = useState<[number, number][] | null>(null);
   const [showShelters, setShowShelters] = useState(true);
 
@@ -54,7 +63,12 @@ export function DashboardPage() {
       <aside className="dashboard-queue">
         {error && <div className="alert alert-error dashboard-alert">{error}</div>}
         <div className="dashboard-tools">
-          <FeedControl status={feed} canControl={canDispatch || user?.role === 'admin'} />
+          <IntakePanel
+            crawler={crawler}
+            feed={feed}
+            batch={batch}
+            canControl={canDispatch || user?.role === 'admin'}
+          />
           {triageMode === 'rules' && (
             <p className="small muted triage-note">
               Automatic classification is in basic mode (keyword rules), so every new incident is marked for
@@ -62,6 +76,7 @@ export function DashboardPage() {
             </p>
           )}
         </div>
+        <NeedsLocationList reports={needsLocation} canEdit={canDispatch} />
         <IncidentList incidents={incidents} selectedId={selectedId} onSelect={setSelectedId} />
       </aside>
 
@@ -86,7 +101,9 @@ export function DashboardPage() {
             key={selectedId}
             incidentId={selectedId}
             liveIncident={selectedIncident ?? undefined}
+            incidents={incidents}
             resources={resources}
+            movement={movement}
             canDispatch={canDispatch}
             onClose={() => setSelectedId(null)}
             onShowRoute={showRoute}

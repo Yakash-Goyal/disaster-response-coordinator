@@ -1,18 +1,23 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
-import type { DispatchDecision, HistoryEntry, Incident, Report, Resource } from '../api/types';
+import type { DispatchDecision, HistoryEntry, Incident, Report, Resource, UnitMoved } from '../api/types';
 import { clockTime, shortAddress, timeAgo } from '../lib/format';
-import { INCIDENT_STATUS_LABELS, INCIDENT_TYPE_LABELS, REPORT_SOURCE_LABELS } from '../lib/labels';
+import { INCIDENT_STATUS_LABELS, INCIDENT_TYPE_LABELS, reportOrigin } from '../lib/labels';
 import { ReviewBadge, SeverityBadge } from './Badges';
 import { ClassificationReview } from './ClassificationReview';
 import { DispatchSection } from './DispatchSection';
+import { MergeTool, PrioritySection, ReportsSection } from './IncidentTools';
 import './IncidentPanel.css';
 
 interface Props {
   incidentId: number;
   /** Latest version from the live queue (undefined once the incident is resolved). */
   liveIncident: Incident | undefined;
+  /** All active incidents (to pick one to merge into, or to name a unit's current job). */
+  incidents: Incident[];
   resources: Resource[];
+  /** Units driving on the map, by unit id. */
+  movement: Record<number, UnitMoved>;
   canDispatch: boolean;
   onClose: () => void;
   onShowRoute: (resourceId: number | null) => void;
@@ -25,7 +30,16 @@ interface Details {
 }
 
 /** Right-hand panel with everything about one incident. */
-export function IncidentPanel({ incidentId, liveIncident, resources, canDispatch, onClose, onShowRoute }: Props) {
+export function IncidentPanel({
+  incidentId,
+  liveIncident,
+  incidents,
+  resources,
+  movement,
+  canDispatch,
+  onClose,
+  onShowRoute,
+}: Props) {
   const [details, setDetails] = useState<Details | null>(null);
   const [decisions, setDecisions] = useState<DispatchDecision[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -93,14 +107,7 @@ export function IncidentPanel({ incidentId, liveIncident, resources, canDispatch
         <p className={`incident-panel-status status-${incident.status}`}>{INCIDENT_STATUS_LABELS[incident.status]}</p>
       </section>
 
-      <section className="panel-section">
-        <div className="section-title">Priority</div>
-        <p>
-          <strong>Score {Math.round(incident.urgencyScore)}</strong>
-          <span className="muted"> out of 100</span>
-        </p>
-        <p className="small muted">{incident.urgencyReason}</p>
-      </section>
+      <PrioritySection key={`p-${incident.id}-${incident.updatedAt}`} incident={incident} canEdit={canDispatch} />
 
       <ClassificationReview key={`${incident.id}-${incident.updatedAt}`} incident={incident} canEdit={canDispatch} />
 
@@ -108,24 +115,36 @@ export function IncidentPanel({ incidentId, liveIncident, resources, canDispatch
         incident={incident}
         decisions={decisions}
         resources={resources}
+        incidents={incidents}
+        movement={movement}
         canDispatch={canDispatch}
         onShowRoute={onShowRoute}
       />
 
-      <section className="panel-section">
-        <div className="section-title">Reports ({details.reports.length})</div>
-        <ul className="report-list">
-          {details.reports.map((report) => (
-            <li key={report.id}>
-              <p>{report.text}</p>
-              <p className="small muted">
-                {REPORT_SOURCE_LABELS[report.source]}
-                {report.reporter && ` · ${report.reporter}`} · {clockTime(report.reportedAt)}
-              </p>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <ReportsSection
+        key={`r-${incident.id}-${incident.reportCount}`}
+        incident={incident}
+        reports={details.reports}
+        canEdit={canDispatch}
+        originOf={reportOrigin}
+        timeOf={clockTime}
+      />
+
+      {canDispatch && incident.status !== 'resolved' && (
+        <section className="panel-section">
+          <div className="section-title">Same or different event</div>
+          <MergeTool incident={incident} incidents={incidents} />
+          {incident.assignedUnits.length > 0 && (
+            <p className="small muted">Incidents with a unit assigned cannot be merged into another one.</p>
+          )}
+        </section>
+      )}
+
+      {incident.mergedIntoId && (
+        <section className="panel-section">
+          <p className="small">This incident was merged into incident #{incident.mergedIntoId}.</p>
+        </section>
+      )}
 
       <section className="panel-section">
         <div className="section-title">History</div>

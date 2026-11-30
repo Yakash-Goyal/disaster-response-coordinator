@@ -9,6 +9,8 @@ The demo scenario is a monsoon flood across **Chennai**.
 
 > **New here and not technical?** Read the step-by-step [User Guide](docs/USER_GUIDE.md).
 >
+> **Want to understand how everything works (or preparing for the viva)?** Read [Project Explained](docs/PROJECT_EXPLAINED.md).
+>
 > **Project status:** mid-term build. See [TODO.md](TODO.md) for the full task list (50 tasks) and what is
 > done. The end-term plan and improvement ideas are in [docs/IMPROVEMENT_SCOPE.md](docs/IMPROVEMENT_SCOPE.md).
 
@@ -58,6 +60,7 @@ Minor Project/
 ├── package.json                one-command scripts for the whole project
 ├── docs/
 │   ├── USER_GUIDE.md           plain-language setup + how to use every screen (all 3 roles)
+│   ├── PROJECT_EXPLAINED.md    everything about the project from zero + viva question bank
 │   ├── ARCHITECTURE.md         how the system works (diagrams, flows, database)
 │   ├── API.md                  every API endpoint
 │   ├── LEARNING_GUIDE.md       what to learn, where it is in the code, viva questions

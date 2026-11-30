@@ -10,7 +10,10 @@
     "db:seed": "npm run db:seed --prefix server",
     "db:reset": "npm run db:reset --prefix server",
     "typecheck": "npm run typecheck --prefix server && npm run build --prefix client",
-    "ai:check": "npm run ai:check --prefix server"
+    "ai:check": "npm run ai:check --prefix server",
+    "build": "npm run build --prefix client",
+    "start": "npm run start --prefix server -- --serve-client",
+    "test": "npm test --prefix server"
   },
   "devDependencies": {
     "concurrently": "^10.0.5"

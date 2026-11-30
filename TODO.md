@@ -48,6 +48,8 @@ Status: `[x]` done, `[ ]` pending. Last updated: 4 Oct 2026 (mid-term build comp
 | 10 | Mock social-media feed: synthetic Chennai posts replayed on a timer, started/stopped from the dashboard | §4.1 | MID | [x] |
 | 11 | Weather/hazard feed: poll Open-Meteo, turn heavy rain / high wind into hazard reports | §4.1 | END | [ ] |
 | 12 | Deduplication: reports within a distance/time radius merge into one incident (PostGIS `ST_DWithin`); report count shown as a severity signal | §4.1 | MID | [x] |
+| 51 | Social media crawler: Mastodon hashtags, Bluesky search, Telegram bot; saved cursors, age filter, no duplicates, backoff; on/off switch on the dashboard (demo feed kept as a source) | §4.1 | END | [x] |
+| 52 | Batch processing: every source only queues reports; every 60 s the whole queue is processed together (one AI call per batch, reposts removed, location found from text, grouped, merged/created); "Needs a location" list for the commander | §4.1, §4.2 | END | [x] |
 
 ## Phase 3: Triage Agent (§4.2)
 

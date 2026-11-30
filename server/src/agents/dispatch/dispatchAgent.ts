@@ -48,9 +48,19 @@ export interface Recommendation {
   requirement: Requirement;
   candidates: Candidate[]; // best first
   rationale: string;
+  /** Set when the best unit is being kept for a more urgent incident (Supervisor conflict resolution). */
+  conflict: { code: string; incidentId: number } | null;
 }
 
-export async function recommendUnits(incident: Incident): Promise<Recommendation | null> {
+/**
+ * @param reserved units already recommended to MORE urgent incidents
+ *   (resource id -> that incident's id). They are never recommended here;
+ *   if one of them would have been the best choice, the rationale says so.
+ */
+export async function recommendUnits(
+  incident: Incident,
+  reserved: Map<number, number> = new Map(),
+): Promise<Recommendation | null> {
   const requirement = requirementFor(incident.type, incident.severity);
 
   // 1. Nearest available units. The point is passed as a constant so that
@@ -67,27 +77,35 @@ export async function recommendUnits(incident: Incident): Promise<Recommendation
       LIMIT $4`,
     [incident.lng, incident.lat, requirement.types, NEARBY_LIMIT],
   );
-  if (nearby.length === 0) return null;
+  const free = nearby.filter((unit) => !reserved.has(unit.id));
+  if (free.length === 0) return null;
 
   // 2. Capability match. Prefer units that carry everything, then nearer ones.
-  const withCapabilities = nearby.map((unit) => {
-    const matched = requirement.capabilities.filter((c) => unit.capabilities.includes(c));
-    const missing = requirement.capabilities.filter((c) => !unit.capabilities.includes(c));
-    return { unit, matched, missing };
-  });
-  withCapabilities.sort(
-    (a, b) => a.missing.length - b.missing.length || a.unit.straightLineMeters - b.unit.straightLineMeters,
-  );
-  const shortlist = withCapabilities.slice(0, ROUTED_LIMIT);
+  const byCapability = (units: typeof nearby) =>
+    units
+      .map((unit) => {
+        const matched = requirement.capabilities.filter((c) => unit.capabilities.includes(c));
+        const missing = requirement.capabilities.filter((c) => !unit.capabilities.includes(c));
+        return { unit, matched, missing };
+      })
+      .sort((a, b) => a.missing.length - b.missing.length || a.unit.straightLineMeters - b.unit.straightLineMeters);
+
+  const freeRanked = byCapability(free);
+  const shortlist = freeRanked.slice(0, ROUTED_LIMIT);
+  // If a reserved unit would rank first, include it in the same OSRM request
+  // (no extra call) so we can tell whether it would really have been best.
+  const [overallFirst] = byCapability(nearby);
+  const reservedRival = reserved.has(overallFirst.unit.id) ? overallFirst : null;
+  const routed = reservedRival ? [...shortlist, reservedRival] : shortlist;
 
   // 3. Real road ETAs from the Routing Agent (one OSRM request for all)
   const etas = await getEtasTo(
-    shortlist.map(({ unit }) => ({ lat: unit.lat, lng: unit.lng })),
+    routed.map(({ unit }) => ({ lat: unit.lat, lng: unit.lng })),
     { lat: incident.lat, lng: incident.lng },
   );
 
   // 4. Score and rank
-  const candidates: Candidate[] = shortlist.map(({ unit, matched, missing }, i) => {
+  const scored: Candidate[] = routed.map(({ unit, matched, missing }, i) => {
     const loadRatio = unit.capacity > 0 ? unit.currentLoad / unit.capacity : 0;
     const etaMinutes = etas[i].durationSeconds / 60;
     const score = etaMinutes + missing.length * MISSING_CAPABILITY_PENALTY_MIN + loadRatio * FULL_LOAD_PENALTY_MIN;
@@ -108,9 +126,22 @@ export async function recommendUnits(incident: Incident): Promise<Recommendation
       score: Math.round(score * 10) / 10,
     };
   });
-  candidates.sort((a, b) => a.score - b.score);
+  scored.sort((a, b) => a.score - b.score);
 
-  return { requirement, candidates, rationale: explain(candidates, requirement) };
+  // Conflict: the best-scoring unit is kept for a more urgent incident.
+  const rival = reservedRival ? scored.find((c) => c.resourceId === reservedRival.unit.id)! : null;
+  const candidates = scored.filter((c) => !reserved.has(c.resourceId));
+  const conflict =
+    rival && rival.score < candidates[0].score ? { code: rival.code, incidentId: reserved.get(rival.resourceId)! } : null;
+
+  let rationale = explain(candidates, requirement);
+  if (conflict && rival) {
+    const faster = Math.round((candidates[0].etaSeconds - rival.etaSeconds) / 60);
+    rationale +=
+      ` ${rival.code} would be ${faster >= 1 ? `${faster} min faster` : 'a better match'}, but it is kept for ` +
+      `incident #${conflict.incidentId}, which is more urgent.`;
+  }
+  return { requirement, candidates, rationale, conflict };
 }
 
 const capabilityList = (caps: string[]) => caps.map((c) => CAPABILITY_LABELS[c as Capability] ?? c).join(', ');

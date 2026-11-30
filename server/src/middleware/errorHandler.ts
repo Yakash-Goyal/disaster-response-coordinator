@@ -1,4 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
+import multer from 'multer';
+import { env } from '../config/env';
 import { HttpError } from '../utils/httpError';
 import { logger } from '../utils/logger';
 
@@ -19,6 +21,16 @@ export function errorHandler(error: unknown, _req: Request, res: Response, _next
   // Body that is not valid JSON
   if (error instanceof SyntaxError && 'body' in error) {
     return res.status(400).json({ error: 'The request body is not valid JSON.' });
+  }
+
+  // Photo upload problems (multer), e.g. a file that is too big
+  if (error instanceof multer.MulterError) {
+    return res.status(400).json({
+      error:
+        error.code === 'LIMIT_FILE_SIZE'
+          ? `The photo is too large. The limit is ${env.UPLOAD_MAX_MB} MB.`
+          : 'Please attach one photo only.',
+    });
   }
 
   logger.error('Unexpected error', error);

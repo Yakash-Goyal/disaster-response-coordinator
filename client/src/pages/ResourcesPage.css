@@ -34,29 +34,6 @@
 
 .table-actions .btn + .btn { margin-left: 6px; }
 
-/* Side drawer for the add / edit form */
-.drawer-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  background: rgba(16, 24, 40, 0.35);
-  display: flex;
-  justify-content: flex-end;
-}
-
-.drawer {
-  width: 100%;
-  max-width: 520px;
-  height: 100%;
-  overflow-y: auto;
-  padding: 20px;
-  background: var(--surface);
-  border-left: 1px solid var(--border);
-}
-
-.drawer-title { margin-bottom: 14px; }
-.drawer-error { margin-bottom: 14px; }
-
 .capability-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

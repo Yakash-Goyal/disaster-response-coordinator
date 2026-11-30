@@ -86,7 +86,8 @@ async function seed() {
   try {
     await client.query('BEGIN');
     await client.query(
-      `TRUNCATE audit_log, dispatch_decisions, reports, users, resources, incidents RESTART IDENTITY CASCADE`,
+      `TRUNCATE audit_log, dispatch_decisions, unit_stops, reports, report_batches, crawler_state, users, resources,
+       incidents RESTART IDENTITY CASCADE`,
     );
 
     const resourceIds = new Map<string, number>();

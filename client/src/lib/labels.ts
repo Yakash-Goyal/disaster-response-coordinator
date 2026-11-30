@@ -1,9 +1,13 @@
 import type {
+  EscalationReason,
   IncidentStatus,
   IncidentType,
+  ReportPlatform,
   ReportSource,
+  ReportStatus,
   ResourceStatus,
   ResourceType,
+  SourceState,
   UserRole,
 } from '../api/types';
 
@@ -80,6 +84,42 @@ export const REPORT_SOURCE_LABELS: Record<ReportSource, string> = {
   manual: 'Phone / walk-in',
   social_media: 'Social media',
   weather_api: 'Weather alert',
+};
+
+export const REPORT_PLATFORM_LABELS: Record<ReportPlatform, string> = {
+  mock: 'Demo feed',
+  mastodon: 'Mastodon',
+  bluesky: 'Bluesky',
+  telegram: 'Telegram',
+  open_meteo: 'Weather alert',
+};
+
+/** Why the Supervisor says a recommendation needs the commander's decision. */
+export const ESCALATION_LABELS: Record<EscalationReason, string> = {
+  low_confidence: 'uncertain classification',
+  high_stakes: 'lives at risk',
+  unit_conflict: 'best unit kept for a more urgent incident',
+  missing_equipment: 'suggested unit lacks some equipment',
+};
+
+/** Where a report came from, in everyday words: "Phone / walk-in", "Mastodon", "Demo feed"... */
+export function reportOrigin(report: { source: ReportSource; platform: ReportPlatform | null }): string {
+  return report.platform ? REPORT_PLATFORM_LABELS[report.platform] : REPORT_SOURCE_LABELS[report.source];
+}
+
+export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
+  queued: 'Waiting for the next batch',
+  processing: 'Being processed',
+  processed: 'Added to an incident',
+  needs_location: 'Needs a location',
+  skipped: 'Not used',
+};
+
+export const SOURCE_STATE_LABELS: Record<SourceState, string> = {
+  off: 'Off',
+  running: 'Watching',
+  error: 'Problem',
+  not_configured: 'Not set up',
 };
 
 export const ROLE_LABELS: Record<UserRole, string> = {

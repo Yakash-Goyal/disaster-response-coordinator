@@ -3,13 +3,14 @@ import { PLACES } from '../../data/chennaiPlaces';
 import { SOCIAL_POSTS } from '../../data/socialPosts';
 import { broadcast } from '../../realtime/socket';
 import { logger } from '../../utils/logger';
-import { ingestReport } from '../reports/reports.service';
+import { queueReport } from '../reports/reports.service';
 
 /**
- * MOCK SOCIAL-MEDIA FEED (SRS 4.1)
- * Replays the synthetic posts one by one, every few seconds, through the
- * same ingestion pipeline as real reports. The commander starts and stops
- * it from the dashboard to simulate a burst of incoming reports.
+ * MOCK SOCIAL-MEDIA FEED (SRS 4.1), the "demo feed"
+ * Replays the synthetic posts one by one, every few seconds. Like the real
+ * crawlers, it only puts each post in the report queue; the batch processor
+ * handles them together. The commander starts and stops it from the
+ * dashboard to simulate a burst of incoming reports.
  */
 
 let timer: NodeJS.Timeout | null = null;
@@ -48,8 +49,9 @@ async function postNext() {
 
   const place = PLACES[post.place];
   try {
-    await ingestReport({
+    await queueReport({
       source: 'social_media',
+      platform: 'mock',
       text: post.text,
       lat: place.lat + (post.dLat ?? 0),
       lng: place.lng + (post.dLng ?? 0),

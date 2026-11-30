@@ -1,60 +1,100 @@
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { env } from '../../config/env';
 import { logger } from '../../utils/logger';
-import { classifyWithAi, isAiConfigured } from './llmClassifier';
-import { classifyWithRules } from './ruleClassifier';
-import type { Classification, TriageResult } from './types';
+import { classifyBatchWithAi, isAiConfigured } from './llmClassifier';
+import { classifyWithRules, looksLikeEmergency } from './ruleClassifier';
+import { isTrusted, type BatchItem, type TriageResult } from './types';
 
 /**
  * TRIAGE AGENT (SRS 4.2), built as a LangGraph state graph.
+ * It classifies a whole BATCH of reports at once.
  *
  *            START
  *              |
- *      [classify_with_ai] ---- AI failed / no key ----> [classify_with_rules]
- *              |                                                |
- *              +----------------> [check_confidence] <----------+
- *                                         |
- *                                        END
+ *      [classify_with_ai] ---- some reports still unclassified ----> [classify_with_rules]
+ *              |              (no key, AI failed, or answers missing)           |
+ *              +---------------------> [check_confidence] <---------------------+
+ *                                              |
+ *                                             END
  *
  * Each box is a "node" (a function). Nodes read and update a shared
  * "state" object. The arrow after classify_with_ai is a "conditional edge":
  * the graph decides at run time which node runs next.
  */
+
+/** Reports per AI call. A long list makes the answer slow and more error-prone. */
+const AI_CHUNK_SIZE = 40;
+
 const TriageState = Annotation.Root({
-  text: Annotation<string>,
-  classification: Annotation<Classification | undefined>,
-  method: Annotation<'ai' | 'rules' | undefined>,
+  items: Annotation<BatchItem[]>,
+  results: Annotation<Map<number, TriageResult>>,
+  aiCalls: Annotation<number>,
   aiError: Annotation<string | undefined>,
-  needsReview: Annotation<boolean>,
 });
 
 type State = typeof TriageState.State;
 
 async function classifyWithAiNode(state: State): Promise<Partial<State>> {
-  if (!isAiConfigured()) return { aiError: 'No Gemini API key configured' };
-  try {
-    return { classification: await classifyWithAi(state.text), method: 'ai' };
-  } catch (error) {
-    const message = (error as Error).message ?? String(error);
-    logger.warn(`Triage AI call failed, using keyword rules instead: ${message}`);
-    return { aiError: message };
+  const results = new Map<number, TriageResult>();
+  if (!isAiConfigured()) return { results, aiCalls: 0, aiError: 'No Gemini API key configured' };
+
+  let aiCalls = 0;
+  let aiError: string | undefined;
+  for (let start = 0; start < state.items.length; start += AI_CHUNK_SIZE) {
+    const chunk = state.items.slice(start, start + AI_CHUNK_SIZE);
+    try {
+      aiCalls += 1;
+      const answers = await classifyBatchWithAi(chunk);
+      for (const item of chunk) {
+        const answer = answers.get(item.ref);
+        if (!answer) continue; // left for the keyword rules
+        results.set(item.ref, {
+          ...answer,
+          relevant: isTrusted(item.origin) || answer.relevant, // control-room and weather reports are never dropped
+          method: 'ai',
+          needsReview: false, // decided in check_confidence
+        });
+      }
+    } catch (error) {
+      aiError = (error as Error).message ?? String(error);
+      logger.warn(`Triage AI call failed, using keyword rules for ${chunk.length} report(s): ${aiError}`);
+    }
   }
+  return { results, aiCalls, aiError };
 }
 
+/** Classifies with keywords every report the AI did not answer. */
 function classifyWithRulesNode(state: State): Partial<State> {
-  return { classification: classifyWithRules(state.text), method: 'rules' };
+  const results = new Map(state.results);
+  for (const item of state.items) {
+    if (results.has(item.ref)) continue;
+    const classification = classifyWithRules(item.text);
+    const relevant = isTrusted(item.origin) || looksLikeEmergency(item.text);
+    results.set(item.ref, {
+      ...classification,
+      reason: relevant ? classification.reason : 'No emergency keywords found, so this post was not used.',
+      ref: item.ref,
+      relevant,
+      locality: '', // the location finder searches the text itself
+      method: 'rules',
+      needsReview: false,
+    });
+  }
+  return { results };
 }
 
 /** Low-confidence results are never silently accepted: they are flagged for a human. */
 function checkConfidenceNode(state: State): Partial<State> {
-  const classification = state.classification!;
-  const lowConfidence = classification.confidence < env.TRIAGE_REVIEW_THRESHOLD;
-  const needsReview = state.method === 'rules' || lowConfidence;
-
-  if (lowConfidence && state.method === 'ai') {
-    classification.reason += ` Confidence is only ${Math.round(classification.confidence * 100)}%, so a person should check it.`;
+  const results = new Map<number, TriageResult>();
+  for (const [ref, result] of state.results) {
+    const lowConfidence = result.confidence < env.TRIAGE_REVIEW_THRESHOLD;
+    let reason = result.reason;
+    if (lowConfidence && result.method === 'ai' && result.relevant) {
+      reason += ` Confidence is only ${Math.round(result.confidence * 100)}%, so a person should check it.`;
+    }
+    results.set(ref, { ...result, reason, needsReview: result.method === 'rules' || lowConfidence });
   }
-  return { classification, needsReview };
+  return { results };
 }
 
 const triageGraph = new StateGraph(TriageState)
@@ -63,18 +103,21 @@ const triageGraph = new StateGraph(TriageState)
   .addNode('check_confidence', checkConfidenceNode)
   .addEdge(START, 'classify_with_ai')
   .addConditionalEdges('classify_with_ai', (state) =>
-    state.classification ? 'check_confidence' : 'classify_with_rules',
+    state.results.size === state.items.length ? 'check_confidence' : 'classify_with_rules',
   )
   .addEdge('classify_with_rules', 'check_confidence')
   .addEdge('check_confidence', END)
   .compile();
 
-/** Runs the Triage Agent on one report text. */
-export async function runTriage(text: string): Promise<TriageResult> {
-  const finalState = await triageGraph.invoke({ text });
-  return {
-    ...finalState.classification!,
-    method: finalState.method!,
-    needsReview: finalState.needsReview,
-  };
+export interface BatchTriage {
+  results: Map<number, TriageResult>;
+  aiCalls: number;
+  aiError: string | undefined;
+}
+
+/** Runs the Triage Agent on a batch of reports. */
+export async function runBatchTriage(items: BatchItem[]): Promise<BatchTriage> {
+  if (items.length === 0) return { results: new Map(), aiCalls: 0, aiError: undefined };
+  const finalState = await triageGraph.invoke({ items, results: new Map(), aiCalls: 0 });
+  return { results: finalState.results, aiCalls: finalState.aiCalls, aiError: finalState.aiError };
 }

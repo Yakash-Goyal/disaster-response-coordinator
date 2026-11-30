@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
-import type { Candidate, DispatchDecision, Incident, Resource } from '../api/types';
+import type { Candidate, DispatchDecision, Incident, Resource, UnitMoved } from '../api/types';
 import { clockTime, km, minutes } from '../lib/format';
-import { CAPABILITY_LABELS, RESOURCE_TYPE_LABELS } from '../lib/labels';
+import { CAPABILITY_LABELS, ESCALATION_LABELS, RESOURCE_TYPE_LABELS } from '../lib/labels';
+import { AddToTruckTrip, RedirectUnit } from './DispatchExtras';
 
 interface Props {
   incident: Incident;
   decisions: DispatchDecision[];
   resources: Resource[];
+  incidents: Incident[];
+  movement: Record<number, UnitMoved>;
   canDispatch: boolean;
   onShowRoute: (resourceId: number | null) => void;
 }
@@ -19,7 +22,7 @@ interface Props {
  *   on_scene    -> "Mark as resolved"
  * Nothing is ever dispatched without the commander clicking (human in the loop).
  */
-export function DispatchSection({ incident, decisions, resources, canDispatch, onShowRoute }: Props) {
+export function DispatchSection({ incident, decisions, resources, incidents, movement, canDispatch, onShowRoute }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -28,11 +31,12 @@ export function DispatchSection({ incident, decisions, resources, canDispatch, o
   const pending = decisions.find((d) => d.humanAction === 'pending') ?? null;
   const lastDecided = decisions.find((d) => d.humanAction === 'accepted' || d.humanAction === 'overridden') ?? null;
   const assigned = incident.assignedUnits;
+  const current = assigned.filter((u) => u.isCurrentStop);
 
   // Show the route of the suggested unit, or of the unit already on its way.
   const routeUnitId =
     incident.status === 'open' ? (pending?.recommendedResourceId ?? null)
-    : incident.status === 'dispatched' ? (assigned[0]?.id ?? null)
+    : incident.status === 'dispatched' ? (current[0]?.id ?? null)
     : null;
   useEffect(() => {
     if (!choosing) onShowRoute(routeUnitId);
@@ -119,10 +123,39 @@ export function DispatchSection({ incident, decisions, resources, canDispatch, o
 
       {(incident.status === 'dispatched' || incident.status === 'on_scene') && (
         <div>
-          <p>
-            <strong>{assigned.map((u) => u.code).join(', ') || 'The unit'}</strong>{' '}
-            {incident.status === 'dispatched' ? 'is on the way.' : 'has arrived on scene.'}
-          </p>
+          {current.length > 0 ? (
+            <p>
+              <strong>{current.map((u) => u.code).join(', ')}</strong>{' '}
+              {incident.status === 'dispatched' ? 'is on the way.' : 'has arrived on scene.'}
+            </p>
+          ) : (
+            <p>
+              {assigned.map((u) => (
+                <span key={u.id}>
+                  <strong>{u.code}</strong> will come here as stop {u.stopPosition} of {u.stopCount} on its trip.{' '}
+                </span>
+              ))}
+            </p>
+          )}
+          {incident.status === 'dispatched' &&
+            current.map((u) => {
+              const m = movement[u.id];
+              if (!m || m.incidentId !== incident.id) return null;
+              return (
+                <p key={u.id} className="small muted">
+                  {m.remainingMeters > 0
+                    ? `${u.code} is about ${minutes(m.remainingSeconds)} away (${km(m.remainingMeters)}).`
+                    : `${u.code} has reached the incident. Confirm with "Mark as arrived".`}
+                </p>
+              );
+            })}
+          {current
+            .filter((u) => u.stopCount > 1)
+            .map((u) => (
+              <p key={u.id} className="small muted">
+                This is stop 1 of {u.stopCount} on {u.code}'s trip. After it is resolved, the truck drives on to the next stop.
+              </p>
+            ))}
           {lastDecided && (
             <p className="small muted">
               Sent by {lastDecided.decidedByName ?? 'a commander'}
@@ -133,7 +166,7 @@ export function DispatchSection({ incident, decisions, resources, canDispatch, o
           )}
           {canDispatch && (
             <div className="action-row">
-              {incident.status === 'dispatched' && (
+              {incident.status === 'dispatched' && current.length > 0 && (
                 <button className="btn btn-primary" onClick={() => setStatus('on_scene')} disabled={busy}>
                   Mark as arrived
                 </button>
@@ -148,6 +181,13 @@ export function DispatchSection({ incident, decisions, resources, canDispatch, o
             </div>
           )}
         </div>
+      )}
+
+      {incident.status === 'open' && canDispatch && !choosing && (
+        <>
+          <AddToTruckTrip incident={incident} />
+          <RedirectUnit incident={incident} resources={resources} incidents={incidents} />
+        </>
       )}
 
       {incident.status === 'open' && canDispatch && !choosing && (
@@ -185,8 +225,17 @@ function Recommendation(props: {
 
   return (
     <div className="recommendation">
+      {decision.escalation.length > 0 && (
+        <div className="alert alert-warning small escalation">
+          <strong>Needs your decision:</strong> {decision.escalation.map((e) => ESCALATION_LABELS[e]).join(' · ')}
+        </div>
+      )}
       <div className="recommendation-head">
-        <span className="small muted">Suggested by the dispatch agent</span>
+        <span className="small muted">
+          {decision.requestedBy === 'supervisor'
+            ? 'Prepared by the supervisor agent'
+            : 'Suggested by the dispatch agent'}
+        </span>
         <div className="recommendation-unit">
           <strong>{best.code}</strong> {best.name}
         </div>
